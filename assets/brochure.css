@@ -143,6 +143,7 @@ section{scroll-snap-align:start}
   font-size:38px;font-weight:400;color:var(--navy);line-height:1.1;letter-spacing:-0.5px;
 }
 .fact-label{font-size:12px;color:var(--muted);margin-top:8px;letter-spacing:1.5px;line-height:1.6}
+.about-facts > :last-child{grid-column:2}
 
 /* ============ 03 品牌理念 ============ */
 .philosophy{max-width:720px}
@@ -278,6 +279,7 @@ section{scroll-snap-align:start}
   .hero-title{font-size:38px;letter-spacing:4px}
   .about-grid,.pillars,.person{grid-template-columns:1fr}
   .about-facts{grid-template-columns:1fr 1fr}
+  .about-facts > :last-child{grid-column:auto}
   .pest-grid{grid-template-columns:1fr 1fr}
   .contact-grid{grid-template-columns:1fr}
 }
