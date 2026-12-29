@@ -27,7 +27,7 @@
   if (!gl.getExtension('EXT_color_buffer_float')) return;
 
   /* ---------- 常量 ---------- */
-  var COLOR = [0x16 / 255, 0x28 / 255, 0x3c / 255]; // 海军蓝 #16283C
+  var COLOR = [0xf2 / 255, 0xf0 / 255, 0xeb / 255]; // 象牙白 #f2f0eb（深底反白）
   var TEX_W = 512;
   var FONT = '"Songti TC","Songti SC","STSong","SimSun","Microsoft JhengHei",' +
              '"PingFang TC","PingFang SC","Noto Serif CJK TC","Noto Sans CJK TC",serif';
