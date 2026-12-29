@@ -35,6 +35,23 @@ section{scroll-snap-align:start}
   padding:96px 0 80px;
   border-bottom:1px solid var(--line);
   text-align:center;
+  position:relative;
+  overflow:hidden;
+}
+/* 粒子舞台：背景层，不参与交互与文本流 */
+.hero-particles{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:0;
+  pointer-events:none;
+  opacity:.62;
+}
+.brochure-hero > .container{position:relative;z-index:1}
+/* 粒子在文字后方，用白色光晕保证可读性 */
+.hero-kicker,.hero-kicker-en,.hero-title,.hero-sub,.hero-link{
+  text-shadow:0 0 14px #fff,0 0 26px #fff,0 0 40px #fff;
 }
 .hero-logo{height:56px;width:auto;display:block;margin:0 auto 40px}
 .hero-kicker{
@@ -289,6 +306,7 @@ section{scroll-snap-align:start}
   body{font-size:11pt}
   .section{padding:32px 0;page-break-inside:avoid}
   .brochure-hero{padding:40px 0}
+  .hero-particles{display:none}
   .hero-title{font-size:32pt}
   .pillar,.pest-card,.fact,.person,.eco-tag,.contact-item{
     box-shadow:none;
