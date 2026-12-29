@@ -29,8 +29,7 @@
   /* ---------- 常量 ---------- */
   var COLOR = [0xf2 / 255, 0xf0 / 255, 0xeb / 255]; // 象牙白 #f2f0eb（深底反白）
   var TEX_W = 512;
-  var FONT = '"Songti TC","Songti SC","STSong","SimSun","Microsoft JhengHei",' +
-             '"PingFang TC","PingFang SC","Noto Serif CJK TC","Noto Sans CJK TC",serif';
+  var SPHERE_R = 0.42;                             // 球体半径（NDC，纵向）
   var ASSEMBLE_DELAY = 0.45;   // 开场滞留于混沌的秒数
   var ASSEMBLE_TIME = 3.0;     // 聚合总时长
 
@@ -61,6 +60,8 @@
     'uniform float uAssemble;',
     'uniform vec2  uPointer;',
     'uniform float uPointerInfluence;',
+    'uniform float uAspect;',
+    'uniform float uRadius;',
     'out vec4 outState;',
     'void main(){',
     '  ivec2 p = ivec2(gl_FragCoord.xy);',
@@ -68,9 +69,18 @@
     '  vec4 T = texelFetch(uTarget, p, 0);',
     '  vec2 pos = S.xy;',
     '  vec2 vel = S.zw;',
-    '  vec2 tgt = T.xy;',
-    '  float delay = T.z;',
-    '  float seed  = T.w;',
+    '  float delay = T.w;',
+    '  float seed  = fract(sin(dot(vec2(p), vec2(12.9898, 78.233))) * 43758.5453);',
+    '',
+    '  // 目标形态：球面点位 → 双轴缓旋 → 透视投影（呼应「万物并作，各复归其根」的循环）',
+    '  vec3 q = T.xyz;',
+    '  float ay = uTime * 0.16;',
+    '  float cy = cos(ay), sy = sin(ay);',
+    '  q = vec3(q.x * cy - q.z * sy, q.y, q.x * sy + q.z * cy);',
+    '  float cb = cos(0.38), sb = sin(0.38);',
+    '  q = vec3(q.x, q.y * cb - q.z * sb, q.y * sb + q.z * cb);',
+    '  float persp = 1.0 / (1.0 - q.z * 0.26);',
+    '  vec2 tgt = vec2(q.x * persp * uRadius / uAspect, q.y * persp * uRadius);',
     '',
     '  float prog = clamp((uAssemble - delay) / 0.42, 0.0, 1.0);',
     '  prog = prog * prog * (3.0 - 2.0 * prog);',
@@ -120,7 +130,7 @@
     '  float speed = length(S.zw);',
     '  float seed  = fract(float(id) * 0.6180339887);',
     '  gl_PointSize = (1.2 + seed * 1.8) * uDpr;',
-    '  vAlpha = 0.28 + 0.16 * seed + 0.45 * clamp(speed * 6.0, 0.0, 1.0);',
+    '  vAlpha = 0.34 + 0.22 * seed + 0.40 * clamp(speed * 6.0, 0.0, 1.0);',
     '}'
   ].join('\n');
 
@@ -175,7 +185,9 @@
     time: gl.getUniformLocation(progUpdate, 'uTime'),
     assemble: gl.getUniformLocation(progUpdate, 'uAssemble'),
     pointer: gl.getUniformLocation(progUpdate, 'uPointer'),
-    pointerInfluence: gl.getUniformLocation(progUpdate, 'uPointerInfluence')
+    pointerInfluence: gl.getUniformLocation(progUpdate, 'uPointerInfluence'),
+    aspect: gl.getUniformLocation(progUpdate, 'uAspect'),
+    radius: gl.getUniformLocation(progUpdate, 'uRadius')
   };
   var uPts = {
     state: gl.getUniformLocation(progPoints, 'uState'),
@@ -231,93 +243,28 @@
   var srcTex = stateTexA;
   var dstFbo = fboB;
 
-  /* ---------- 目标形态：采样「觀復」字形 ---------- */
+  /* ---------- 目标形态：循环之球（单位球面点位，着色器内旋转投影） ---------- */
   var targetTex = null;
 
-  function sampleGlyphs() {
-    var W = 960;
-    var H = 480;
-    var c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    var ctx = c.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return null;
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#000';
-
-    var text = '觀復';
-    var size = H * 0.74;
-    ctx.font = '700 ' + size + 'px ' + FONT;
-    var measured = ctx.measureText(text).width;
-    var maxW = W * 0.86;
-    if (measured > maxW) {
-      size = size * maxW / measured;
-    }
-    ctx.font = '700 ' + size + 'px ' + FONT;
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillText(text, W / 2, H / 2);
-
-    var img = ctx.getImageData(0, 0, W, H).data;
-    var edge = [];
-    var inner = [];
-
-    for (var y = 1; y < H - 1; y++) {
-      for (var x = 1; x < W - 1; x++) {
-        var a = img[(y * W + x) * 4 + 3];
-        if (a < 128) continue;
-        var up = img[((y - 1) * W + x) * 4 + 3];
-        var dn = img[((y + 1) * W + x) * 4 + 3];
-        var lf = img[(y * W + x - 1) * 4 + 3];
-        var rt = img[(y * W + x + 1) * 4 + 3];
-        if (up < 128 || dn < 128 || lf < 128 || rt < 128) edge.push(x, y);
-        else inner.push(x, y);
-      }
-    }
-
-    if (edge.length / 2 + inner.length / 2 < 1200) return null;
-
-    // 视口适配：保持字形比例，不超出安全区
-    var aspect = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
-    var halfH = 0.40;
-    var halfW = halfH * (W / H) / aspect;
-    if (halfW > 0.90) {
-      var s = 0.90 / halfW;
-      halfW *= s;
-      halfH *= s;
-    }
-
+  function buildSphere() {
     var data = new Float32Array(TEXELS * 4);
-    var edgeCount = edge.length / 2;
-    var innerCount = inner.length / 2;
-
     for (var i = 0; i < COUNT; i++) {
-      var px, py;
-      if (Math.random() < 0.85 || innerCount === 0) {
-        var ei = (Math.random() * edgeCount) | 0;
-        px = edge[ei * 2] + (Math.random() - 0.5) * 0.4;
-        py = edge[ei * 2 + 1] + (Math.random() - 0.5) * 0.4;
-      } else {
-        var ii = (Math.random() * innerCount) | 0;
-        px = inner[ii * 2] + (Math.random() - 0.5) * 1.2;
-        py = inner[ii * 2 + 1] + (Math.random() - 0.5) * 1.2;
-      }
       var k = i * 4;
-      data[k] = ((px / W) * 2 - 1) * halfW;
-      data[k + 1] = -((py / H) * 2 - 1) * halfH;
-      data[k + 2] = Math.random() * 0.62;   // 聚合延迟，形成错落感
-      data[k + 3] = Math.random();          // 个体种子
+      // 球面均匀采样
+      var u = Math.random() * 2 - 1;
+      var th = Math.random() * Math.PI * 2;
+      var sr = Math.sqrt(1 - u * u);
+      var shell = 0.90 + Math.random() * 0.16;   // 轻微壳层厚度，避免过度规整
+      data[k] = sr * Math.cos(th) * shell;
+      data[k + 1] = u * shell;
+      data[k + 2] = sr * Math.sin(th) * shell;
+      data[k + 3] = Math.random() * 0.62;        // 聚合延迟，形成错落感
     }
     return data;
   }
 
   function buildTarget() {
-    var data = sampleGlyphs();
-    if (!data) {
-      canvas.style.display = 'none';
-      return false;
-    }
+    var data = buildSphere();
     if (targetTex) gl.deleteTexture(targetTex);
     targetTex = makeTex(TEX_W, TEX_H, data);
     return true;
@@ -400,6 +347,8 @@
     gl.uniform1f(uUpd.assemble, assemble);
     gl.uniform2f(uUpd.pointer, pointer.x, pointer.y);
     gl.uniform1f(uUpd.pointerInfluence, pointer.influence);
+    gl.uniform1f(uUpd.aspect, canvas.width / Math.max(canvas.height, 1));
+    gl.uniform1f(uUpd.radius, SPHERE_R);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     // 交换缓冲
